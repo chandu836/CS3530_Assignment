@@ -7,13 +7,20 @@
 #include <netdb.h>
 
 int main(int argc, char *argv[]) {
-    int sd, status;
+    int sfd, status;
     struct addrinfo hints, *res, *p;
-    char buffer[1024];
+    char buf[1024];
+    char *msg;
 
-    if (argc != 3) {
-        printf("Usage: %s <hostname> <port>\n", argv[0]);
+    if (argc < 3) {
+        printf("Usage: %s <hostname> <port> [message]\n", argv[0]);
         return 1;
+    }
+
+    if (argc >= 4) {
+        msg = argv[3];
+    } else {
+        msg = "hello from client";
     }
 
     memset(&hints, 0, sizeof(hints));
@@ -22,41 +29,40 @@ int main(int argc, char *argv[]) {
 
     status = getaddrinfo(argv[1], argv[2], &hints, &res);
     if (status != 0) {
-        perror("getaddrinfo failed");
+        fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(status));
         return 1;
     }
 
     for (p = res; p != NULL; p = p->ai_next) {
-        sd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-        if (sd < 0) {
+        sfd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+        if (sfd < 0) {
             continue;
         }
 
-        if (connect(sd, p->ai_addr, p->ai_addrlen) == 0) {
+        if (connect(sfd, p->ai_addr, p->ai_addrlen) == 0) {
             break;
         }
 
-        close(sd);
+        close(sfd);
     }
 
     if (p == NULL) {
-        printf("failed to connect\n");
+        printf("could not connect to %s\n", argv[1]);
         freeaddrinfo(res);
         return 1;
     }
 
     freeaddrinfo(res);
 
-    char *msg = "hello echo server";
-    printf("Sending: %s\n", msg);
-    send(sd, msg, strlen(msg), 0);
+    printf("sending: %s\n", msg);
+    send(sfd, msg, strlen(msg), 0);
 
-    memset(buffer, 0, sizeof(buffer));
-    int bytes = recv(sd, buffer, sizeof(buffer) - 1, 0);
+    memset(buf, 0, sizeof(buf));
+    int bytes = recv(sfd, buf, sizeof(buf) - 1, 0);
     if (bytes > 0) {
-        printf("Received: %s\n", buffer);
+        printf("server replied: %s\n", buf);
     }
 
-    close(sd);
+    close(sfd);
     return 0;
 }
