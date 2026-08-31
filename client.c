@@ -6,9 +6,13 @@
 #include <sys/socket.h>
 #include <netdb.h>
 #include <time.h>
+#include <openssl/ssl.h>
+#include <openssl/err.h>
 
 int main(int argc, char *argv[]) {
     int sfd, status;
+    SSL_CTX *ctx;
+    SSL *ssl;
     struct addrinfo hints, *res, *p;
     char buf[1024];
     char msg[1024];
@@ -17,6 +21,27 @@ int main(int argc, char *argv[]) {
         printf("Usage: %s <hostname> <port>\n", argv[0]);
         return 1;
     }
+
+    SSL_library_init();
+    SSL_load_error_strings();
+    OpenSSL_add_ssl_algorithms();
+
+    const SSL_METHOD *method = TLS_client_method();
+
+    ctx = SSL_CTX_new(method);
+
+    if (ctx == NULL) {
+        ERR_print_errors_fp(stderr);
+        return 1;
+    }
+
+    if (SSL_CTX_load_verify_locations(ctx, "ca.crt", NULL) <= 0) {
+        ERR_print_errors_fp(stderr);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
@@ -49,7 +74,27 @@ int main(int argc, char *argv[]) {
 
     freeaddrinfo(res);
 
+    ssl = SSL_new(ctx);
+
+    if (ssl == NULL) {
+        ERR_print_errors_fp(stderr);
+        close(sfd);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+
+    SSL_set_fd(ssl, sfd);
+
+    if (SSL_connect(ssl) <= 0) {
+        ERR_print_errors_fp(stderr);
+        SSL_free(ssl);
+        close(sfd);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+
     time_t now;
+
     while (1) {
         printf("Enter message: ");
         fgets(msg, sizeof(msg), stdin);
@@ -57,11 +102,11 @@ int main(int argc, char *argv[]) {
         now = time(NULL);
         printf("[%.*s] Client sending: %s", 24, ctime(&now), msg);
 
-        send(sfd, msg, strlen(msg), 0);
+        SSL_write(ssl, msg, strlen(msg));
 
         memset(buf, 0, sizeof(buf));
 
-        int bytes = recv(sfd, buf, sizeof(buf) - 1, 0);
+        int bytes = SSL_read(ssl, buf, sizeof(buf) - 1);
 
         if (bytes > 0) {
             now = time(NULL);
@@ -73,6 +118,9 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    SSL_shutdown(ssl);
+    SSL_free(ssl);
+    SSL_CTX_free(ctx);
     close(sfd);
     return 0;
 }
