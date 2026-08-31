@@ -5,22 +5,17 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
+#include <time.h>
 
 int main(int argc, char *argv[]) {
     int sfd, status;
     struct addrinfo hints, *res, *p;
     char buf[1024];
-    char *msg;
+    char msg[1024];
 
-    if (argc < 3) {
-        printf("Usage: %s <hostname> <port> [message]\n", argv[0]);
+    if (argc != 3) {
+        printf("Usage: %s <hostname> <port>\n", argv[0]);
         return 1;
-    }
-
-    if (argc >= 4) {
-        msg = argv[3];
-    } else {
-        msg = "hello from client";
     }
 
     memset(&hints, 0, sizeof(hints));
@@ -54,13 +49,28 @@ int main(int argc, char *argv[]) {
 
     freeaddrinfo(res);
 
-    printf("sending: %s\n", msg);
-    send(sfd, msg, strlen(msg), 0);
+    time_t now;
+    while (1) {
+        printf("Enter message: ");
+        fgets(msg, sizeof(msg), stdin);
 
-    memset(buf, 0, sizeof(buf));
-    int bytes = recv(sfd, buf, sizeof(buf) - 1, 0);
-    if (bytes > 0) {
-        printf("server replied: %s\n", buf);
+        now = time(NULL);
+        printf("[%.*s] Client sending: %s", 24, ctime(&now), msg);
+
+        send(sfd, msg, strlen(msg), 0);
+
+        memset(buf, 0, sizeof(buf));
+
+        int bytes = recv(sfd, buf, sizeof(buf) - 1, 0);
+
+        if (bytes > 0) {
+            now = time(NULL);
+            printf("[%.*s] Client received: %s", 24, ctime(&now), buf);
+        }
+
+        if (strncmp(msg, "BYE", 3) == 0) {
+            break;
+        }
     }
 
     close(sfd);

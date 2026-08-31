@@ -5,6 +5,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
+#include <time.h>
 
 int main(int argc, char *argv[]) {
     int sfd, cfd;
@@ -12,11 +13,14 @@ int main(int argc, char *argv[]) {
     struct sockaddr_storage client_addr;
     socklen_t addr_len;
     char buf[1024];
-    char *port = "12345";
+    time_t now;
 
-    if (argc >= 2) {
-        port = argv[1];
+    if (argc != 2) {
+        printf("Usage: %s <port>\n", argv[0]);
+        return 1;
     }
+
+    char *port = argv[1];
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
@@ -28,17 +32,31 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    sfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (sfd < 0) {
-        perror("socket failed");
-        return 1;
+    struct addrinfo *p;
+
+    for (p = res; p != NULL; p = p->ai_next) {
+
+        if (p->ai_family != AF_INET6)continue;
+        
+        sfd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+
+        if (sfd < 0) {
+            continue;
+        }
+
+        int opt = 1;
+        setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+        if (bind(sfd, p->ai_addr, p->ai_addrlen) == 0) {
+            break;
+        }
+
+        close(sfd);
     }
 
-    int opt = 1;
-    setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    if (bind(sfd, res->ai_addr, res->ai_addrlen) < 0) {
-        perror("bind failed");
+    if (p == NULL) {
+        printf("bind failed\n");
+        freeaddrinfo(res);
         return 1;
     }
 
@@ -59,11 +77,26 @@ int main(int argc, char *argv[]) {
             continue;
         }
 
-        memset(buf, 0, sizeof(buf));
-        int n = recv(cfd, buf, sizeof(buf) - 1, 0);
-        if (n > 0) {
-            printf("received: %s\n", buf);
+        while (1) {
+            memset(buf, 0, sizeof(buf));
+
+            int n = recv(cfd, buf, sizeof(buf) - 1, 0);
+
+            if (n <= 0) {
+                break;
+            }
+
+            now = time(NULL);
+            printf("[%.*s] Server received: %s", 24, ctime(&now), buf);
+
+            now = time(NULL);
+            printf("[%.*s] Server sending: %s", 24, ctime(&now), buf);
+
             send(cfd, buf, n, 0);
+
+            if (strncmp(buf, "BYE", 3) == 0) {
+                break;
+            }
         }
 
         close(cfd);
