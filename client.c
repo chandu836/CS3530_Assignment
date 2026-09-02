@@ -93,6 +93,18 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    if (SSL_get_verify_result(ssl) != X509_V_OK) {
+        fprintf(stderr, "Certificate verification failed\n");
+        SSL_free(ssl);
+        close(sfd);
+        SSL_CTX_free(ctx);
+        return 1;
+    }
+
+    printf("TLS connection established: %s\n", SSL_get_version(ssl));
+    printf("Cipher: %s\n", SSL_get_cipher(ssl));
+    printf("Certificate verification: OK\n");
+
     time_t now;
 
     while (1) {
