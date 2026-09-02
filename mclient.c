@@ -164,26 +164,39 @@ int main(int argc, char *argv[]) {
     log_time();
     printf("joined [%s] port %s, waiting for data via select()...\n", MCAST_ADDR, argv[1]);
 
-    FD_ZERO(&fds);
-    FD_SET(fd, &fds);
+    while (1) {
+        FD_ZERO(&fds);
+        FD_SET(fd, &fds);
 
-    tv.tv_sec = 15;
-    tv.tv_usec = 0;
+        tv.tv_sec = 15;
+        tv.tv_usec = 0;
 
-    res = select(fd + 1, &fds, NULL, NULL, &tv);
+        res = select(fd + 1, &fds, NULL, NULL, &tv);
 
-    if (res < 0) {
-        perror("select failure");
-    } else if (res == 0) {
-        log_time();
-        printf("select timeout: no traffic received within 15 seconds\n");
-    } else {
+        if (res < 0) {
+            perror("select failure");
+            break;
+        }
+
+        if (res == 0) {
+            log_time();
+            printf("select timeout: no traffic received within 15 seconds\n");
+            continue;
+        }
+
         if (FD_ISSET(fd, &fds)) {
             memset(buf, 0, sizeof(buf));
+
             int n = recv(fd, buf, sizeof(buf) - 1, 0);
+
             if (n > 0) {
+                buf[n] = '\0';
+
                 log_time();
                 printf("received multicast msg: %s\n", buf);
+
+                if (strcmp(buf, "BYE") == 0)
+                    break;
             }
         }
     }

@@ -79,14 +79,11 @@ int main(int argc, char *argv[]) {
     int fd;
     int hops = 255;
     struct sockaddr_in6 dest;
-    char *payload;
 
-    if (argc < 2) {
-        fprintf(stderr, "usage: %s <port> [message]\n", argv[0]);
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <port>\n", argv[0]);
         return 1;
     }
-
-    payload = (argc >= 3) ? argv[2] : "IPv6 multicast payload test";
 
     fd = socket(AF_INET6, SOCK_DGRAM, 0);
     if (fd < 0) {
@@ -111,17 +108,31 @@ int main(int argc, char *argv[]) {
     inet_pton(AF_INET6, MCAST_ADDR, &dest.sin6_addr);
     dest.sin6_scope_id = ifindex;
 
-    log_time();
-    printf("sending multicast to [%s]:%s -> %s\n", MCAST_ADDR, argv[1], payload);
+    char msg[1024];
 
-    if (sendto(fd, payload, strlen(payload), 0, (struct sockaddr *)&dest, sizeof(dest)) < 0) {
-        perror("sendto error");
-        close(fd);
-        return 1;
+    while (1) {
+        printf("Enter message: ");
+        fflush(stdout);
+
+        if (fgets(msg, sizeof(msg), stdin) == NULL)
+            break;
+
+        log_time();
+        printf("sending multicast to [%s]:%s -> %s",
+            MCAST_ADDR, argv[1], msg);
+
+        if (sendto(fd, msg, strlen(msg), 0,
+                (struct sockaddr *)&dest, sizeof(dest)) < 0) {
+            perror("sendto error");
+            break;
+        }
+
+        log_time();
+        printf("sent successfully\n");
+
+        if (strncmp(msg, "BYE", 3) == 0)
+            break;
     }
-
-    log_time();
-    printf("sent successfully\n");
 
     close(fd);
     return 0;
